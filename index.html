@@ -122,10 +122,22 @@ canvas.linking,#canvas.linking{cursor:crosshair}
 #linkbar button.act{background:#2b58d4;border-color:#2b58d4;color:#fff}
 #linkbar button.danger{color:#d94a44;border-color:#f2c9c7}
 #linkbar button.danger:hover{background:#fff1f0;border-color:#d94a44}
-#linkModeBanner{position:fixed;top:64px;right:12px;z-index:21;display:none;align-items:center;gap:8px;
+#linkModeBanner,#boxModeBanner{position:fixed;top:64px;right:12px;z-index:21;display:none;align-items:center;gap:8px;
  padding:6px 12px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:10px;
  font-size:12px;font-weight:500;box-shadow:0 4px 14px rgba(14,155,108,.12)}
-#linkModeBanner.on{display:flex}
+#boxModeBanner{background:#eef4ff;border-color:#c5d6fa;color:#2248b6;box-shadow:0 4px 14px rgba(43,88,212,.14)}
+#linkModeBanner.on,#boxModeBanner.on{display:flex}
+#canvas.boxsel{cursor:crosshair}
+#selBox{position:absolute;border:1.5px solid #2b58d4;background:rgba(43,88,212,.11);border-radius:4px;pointer-events:none;z-index:115;display:none}
+#multiBar{position:fixed;bottom:46px;left:50%;transform:translateX(-50%);z-index:34;display:none;align-items:center;gap:7px;flex-wrap:wrap;
+ max-width:95vw;padding:7px 12px;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);
+ border:1px solid #c5d6fa;border-radius:12px;box-shadow:0 10px 28px rgba(20,30,60,.16);font-size:12px;color:#33405c}
+#multiBar.on{display:flex}
+#multiBar .mb-cnt{font-weight:700;color:#2b58d4;padding:0 4px}
+#multiBar .mb-sep{width:1px;height:18px;background:#e4e9f2}
+#multiBar button{padding:4px 9px;font-size:12px}
+#multiBar button.danger{color:#d94a44;border-color:#f2c9c7}
+#multiBar button.danger:hover{background:#fff1f0;border-color:#d94a44}
 #hint{position:fixed;left:12px;bottom:10px;font-size:11.5px;color:#8b96ab;z-index:20;pointer-events:none;max-width:66vw;line-height:1.7}
 #zoombar{position:fixed;right:12px;bottom:12px;display:flex;gap:6px;z-index:20}
 #zoombar button{width:34px;padding:6px 0;text-align:center}
@@ -260,6 +272,7 @@ code{background:#f4f6fb;border-radius:4px;padding:1px 5px;font-size:12px}
   <button id="bImg" title="为选中节点插入或调整图片 (Alt+I)">🖼 图片</button>
   <span id="swatches" style="display:flex;gap:4px;align-items:center;padding:0 2px"></span>
   <button id="bTodo">☐ 待办</button>
+  <button id="bBoxSel" title="框选/多选节点 (也可按住 Ctrl/Shift 点击节点，或按住 Shift 在空白处拖拽框选 · Alt+S)">⬚ 多选</button>
   <button id="bLink" title="进入/退出连线模式 (Alt+L)">🔗 连线</button>
   <span class="spacer"></span>
   <button id="bRelayout">⤢ 重排</button>
@@ -270,12 +283,21 @@ code{background:#f4f6fb;border-radius:4px;padding:1px 5px;font-size:12px}
   <button id="bHelp">? 帮助</button>
   <span id="savestate" style="font-size:11.5px;color:#8b96ab;white-space:nowrap;padding:0 6px"></span>
 </div>
-<div id="canvas"><svg id="edges"><g id="edgeLayer"></g><g id="links"></g></svg><div id="nodes"></div><svg id="linkHandles"><g id="linkHandleLayer"></g></svg><div id="reorderLine"><span>调整排序</span></div></div>
+<div id="canvas"><svg id="edges"><g id="edgeLayer"></g><g id="links"></g></svg><div id="nodes"></div><svg id="linkHandles"><g id="linkHandleLayer"></g></svg><div id="reorderLine"><span>调整排序</span></div><div id="selBox"></div></div>
 <input id="imeProxy" aria-hidden="true" autocomplete="off" style="position:fixed;left:-9999px;top:0;width:2px;height:18px;opacity:0;pointer-events:none;border:0;padding:0">
-<div id="hint">空白拖动＝平移 · 滚轮＝缩放 · 中心节点左右分支可互相拖动换边 · 拖节点至同级间隙＝<b>调整排序</b> · 拖到其他节点＝更换上级 · <kbd>Ctrl</kbd>+<kbd>Z</kbd> 回撤</div>
+<div id="hint">空白拖动＝平移 · 滚轮＝缩放 · <kbd>Ctrl</kbd>+点击 / <kbd>Shift</kbd>+框选＝<b>多选节点</b> · 中心分支可互相拖动换边 · 拖至同级间隙＝<b>调整排序</b> · <kbd>Ctrl</kbd>+<kbd>Z</kbd> 回撤</div>
 <div id="zoombar"><button id="bZout">－</button><button id="bZin">＋</button></div>
 <div id="levelbar"></div>
 <div id="linkModeBanner"><span>🔗 连线模式：点/拖节点创建连线 · 点已有连线可调位置/曲率/箭头/颜色/删除</span><button id="bExitLinkMode">退出连线</button></div>
+<div id="boxModeBanner"><span>⬚ 多选框选模式：空白处拖拽框选 · 点击节点加选/取消</span><button id="bExitBoxMode">退出多选</button></div>
+<div id="multiBar">
+  <span class="mb-cnt" id="mbCount">已选中 2 个节点</span>
+  <span class="mb-sep"></span>
+  <button id="mbToggle" title="批量折叠/展开 (Space)">⊟ 折叠/展开</button>
+  <button id="mbTodo" title="批量切换待办 (Alt+T)">☐ 待办</button>
+  <button class="danger" id="mbDel" title="批量删除选中节点 (Del)">🗑 批量删除</button>
+  <button id="mbClear" title="取消多选 (Esc)">✕ 取消多选</button>
+</div>
 <div id="linkbar">
   <span style="font-weight:600;color:#22304d">连线设置</span>
   <span class="lb-sep"></span>
@@ -349,7 +371,8 @@ code{background:#f4f6fb;border-radius:4px;padding:1px 5px;font-size:12px}
 <div id="help"><div class="box">
   <h3>操作说明</h3>
   <table>
-    <tr><td>移动节点</td><td>按住节点拖动（子节点一起动）</td></tr>
+    <tr><td>移动节点</td><td>按住节点拖动（子节点一起动；多选时可一次拖动所有选中节点）</td></tr>
+    <tr><td><b>同时多选节点</b></td><td>按住 <kbd>Ctrl</kbd> 或 <kbd>Shift</kbd> <b>点击节点</b>可多选/反选；按住 <kbd>Shift</kbd> 在空白处拖拽（或点顶部「⬚ 多选」/ <kbd>Alt</kbd>+<kbd>S</kbd>）可<b>拉框多选</b>；<kbd>Ctrl</kbd>+<kbd>A</kbd> 全选；多选后支持批量移动、标色、待办、折叠、删除</td></tr>
     <tr><td><b>调整排序</b></td><td>按住节点<b>拖到同级节点的上方/下方间隙</b>（出现<b style="color:#2b58d4">蓝色插入线</b>）松手即可重排顺序；也可用 <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 或右键菜单</td></tr>
     <tr><td><b>更换上级 / 左右换边</b></td><td>把节点<b>拖到另一个节点中心</b>松手 → 连整棵子树改挂到它下面；中心节点的一级分支可<b>直接拖到中心另一侧</b>自由换边</td></tr>
     <tr><td>加子节点 / 左侧节点</td><td>选中后 <kbd>Tab</kbd> / <kbd>Enter</kbd>，或点节点外侧绿色 <b>＋</b>；悬停/选中中心节点点其左侧 <b>＋</b>（或 <kbd>Shift</kbd>+<kbd>Tab</kbd>）可在左边加分支</td></tr>
@@ -421,11 +444,11 @@ var INITIAL=null;  // 打开即空白画布：图靠「新建 / 打开文件 / �
 var canvas=document.getElementById("canvas"),nodesEl=document.getElementById("nodes");
 var edgeLayer=document.getElementById("edgeLayer"),linkLayer=document.getElementById("links"),linkHandles=document.getElementById("linkHandleLayer");
 var notesEl=document.getElementById("notes"),notesArea=document.getElementById("notesArea"),notesTitle=document.getElementById("notesTitle"),notesFt=document.getElementById("notesFt");
-var nodes=[],seq=1,rootId=null,sel=null,view={x:0,y:0,s:1},zTop=10,saveT=null,notesT=null;
+var nodes=[],seq=1,rootId=null,sel=null,selSet=[],view={x:0,y:0,s:1},zTop=10,saveT=null,notesT=null;
 var curLocalName=null;  // 从磁盘打开时的原文件名（仅用于导出默认文件名）
 var dirty=false;
 var offline=false;      // 单文件导出模式（导出的 .html 内嵌了 INITIAL）
-var drag=null,pan=null,lastTap={id:null,t:0},linkMode=false,linkFrom=null,selLink=null,linkDrag=null,linkMouse=null,linkCreateDrag=null;
+var drag=null,pan=null,marquee=null,boxSelMode=false,lastTap={id:null,t:0},linkMode=false,linkFrom=null,selLink=null,linkDrag=null,linkMouse=null,linkCreateDrag=null;
 var stepExpand=(function(){try{var v=localStorage.getItem("xima-step-expand");return v===null?true:v==="1";}catch(_){return true;}})();
 var imeProxy=document.getElementById("imeProxy"),imeComposing=false;
 var UNDO_MAX=60,undoStack=[],redoStack=[],notesPreSnap=null,notesPreVal=null;
@@ -447,7 +470,7 @@ function cloneLinks(arr){
 }
 function takeSnap(){
   return JSON.stringify({
-    sel:sel,seq:seq,rootId:rootId,
+    sel:sel,selSet:selSet.slice(),seq:seq,rootId:rootId,
     nodes:nodes.map(function(n){
       var o={id:n.id,text:n.text,parent:n.parent,depth:n.depth,side:n.side||"",color:n.color,collapsed:!!n.collapsed,
         x:n.x,y:n.y,note:n.note||"",mark:n.mark||"",todo:n.todo||"",links:cloneLinks(n.links)};
@@ -476,10 +499,13 @@ function restoreSnap(snapStr){
   nodes=d.nodes.map(fresh);
   rootId=d.rootId;
   if(d.seq&&d.seq>seq)seq=d.seq;
-  sel=(d.sel&&byId(d.sel))?d.sel:null;
+  var rawSet=Array.isArray(d.selSet)?d.selSet:(d.sel?[d.sel]:[]);
+  var clean=[];rawSet.forEach(function(id){if(id&&byId(id)&&clean.indexOf(id)<0)clean.push(id);});
+  selSet=clean;
+  sel=(d.sel&&clean.indexOf(d.sel)>=0)?d.sel:(clean.length?clean[clean.length-1]:null);
   ensureVisibleSel();
-  render();place();drawEdges();drawLinks();paintSwatches();syncNotePanel();save();
-  if(sel)setTimeout(focusImeProxy,0);
+  render();place();drawEdges();drawLinks();paintSwatches();syncNotePanel();syncMultiBar();save();
+  if(selSet.length===1)setTimeout(focusImeProxy,0);
 }
 function undo(){
   if(!undoStack.length){toast("没有可回撤的操作");return;}
@@ -496,7 +522,7 @@ function redo(){
   toast("已重做");
 }
 function focusImeProxy(){
-  if(!imeProxy||!sel||modalOpen())return;
+  if(!imeProxy||!sel||selSet.length!==1||modalOpen())return;
   if(document.querySelector(".node.editing"))return;
   var ae=document.activeElement;
   if(ae&&ae!==document.body&&ae!==imeProxy&&(ae.isContentEditable||ae===notesArea||ae.tagName==="INPUT"||ae.tagName==="TEXTAREA"))return;
@@ -609,7 +635,7 @@ function render(){
     var kids=kidsOf(n.id),isCol=!!(n.collapsed&&kids.length);
     var side=nodeSide(n),isLeft=(side==="left");
     var d=document.createElement("div");
-    d.className="node"+(n.id===rootId?" root":"")+(isLeft?" side-left":"")+(n.img?" has-img":"")+(n.id===sel?" sel":"")+(n.todo==="done"?" done":"")+(isCol?" collapsed":"")+(linkFrom===n.id?" linkto":"");
+    d.className="node"+(n.id===rootId?" root":"")+(isLeft?" side-left":"")+(n.img?" has-img":"")+(isSelected(n.id)?" sel":"")+(n.todo==="done"?" done":"")+(isCol?" collapsed":"")+(linkFrom===n.id?" linkto":"");
     d.setAttribute("data-id",n.id);
     if(n.id!==rootId){
       if(isLeft)d.style.borderRightColor=n.color;
@@ -920,13 +946,58 @@ function commitNotesUndo(){
   }
   notesPreSnap=null;notesPreVal=null;
 }
-function setSel(id){
-  if(sel&&sel!==id)commitNotesUndo();
-  if(sel){var o=byId(sel);if(o&&o._el)o._el.classList.remove("sel");}
-  sel=id;
-  if(id){var n=byId(id);if(n&&n._el)n._el.classList.add("sel");}
+function isSelected(id){return !!(id&&selSet.indexOf(id)>=0);}
+function syncMultiBar(){
+  var mb=document.getElementById("multiBar"),mc=document.getElementById("mbCount");
+  if(!mb)return;
+  if(selSet.length>1&&!selLink){
+    if(mc)mc.textContent="已选中 "+selSet.length+" 个节点";
+    mb.classList.add("on");
+  }else{
+    mb.classList.remove("on");
+  }
+}
+function setSelMulti(ids,primaryId){
+  var clean=[];
+  (ids||[]).forEach(function(id){if(id&&byId(id)&&clean.indexOf(id)<0)clean.push(id);});
+  var nextPrimary=(primaryId&&clean.indexOf(primaryId)>=0)?primaryId:(clean.length?clean[clean.length-1]:null);
+  if(sel&&sel!==nextPrimary)commitNotesUndo();
+  selSet.forEach(function(id){var o=byId(id);if(o&&o._el)o._el.classList.remove("sel");});
+  selSet=clean;
+  sel=nextPrimary;
+  selSet.forEach(function(id){var n=byId(id);if(n&&n._el)n._el.classList.add("sel");});
   syncNotePanel();
-  if(id)setTimeout(focusImeProxy,0);
+  syncMultiBar();
+  paintSwatches();
+  if(selSet.length===1)setTimeout(focusImeProxy,0);
+}
+function setSel(id){
+  setSelMulti(id?[id]:[],id||null);
+}
+function toggleSel(id){
+  if(!id||!byId(id))return;
+  var next=selSet.slice(),idx=next.indexOf(id);
+  if(idx>=0)next.splice(idx,1);
+  else next.push(id);
+  var primary=(next.indexOf(id)>=0)?id:(next.length?next[next.length-1]:null);
+  setSelMulti(next,primary);
+}
+function toggleBoxSel(){
+  if(boxSelMode){exitBoxSel();return;}
+  if(!nodes.length){alert("请先新建或导入一张思维导图");return;}
+  if(linkMode)exitLink();
+  boxSelMode=true;
+  canvas.classList.add("boxsel");
+  var b=document.getElementById("bBoxSel");if(b)b.classList.add("on");
+  var bm=document.getElementById("boxModeBanner");if(bm)bm.classList.add("on");
+  toast("已进入多选模式：在空白处拖拽框选，或点击节点加选/取消");
+}
+function exitBoxSel(){
+  boxSelMode=false;marquee=null;
+  var sb=document.getElementById("selBox");if(sb)sb.style.display="none";
+  canvas.classList.remove("boxsel");
+  var b=document.getElementById("bBoxSel");if(b)b.classList.remove("on");
+  var bm=document.getElementById("boxModeBanner");if(bm)bm.classList.remove("on");
 }
 
 /* ---------- 备注 ---------- */
@@ -948,22 +1019,44 @@ function setNote(v){
 }
 
 /* ---------- 标记 ---------- */
-function setMark(c){ if(!sel)return; var n=byId(sel);if(!n)return; pushUndo(); n.mark=(n.mark===c?"":c); render(); setSel(n.id); save(); }
-function cycleTodo(){
-  if(!sel)return; var n=byId(sel);if(!n)return;
+function setMark(c){
+  var targets=selSet.length?selSet:(sel?[sel]:[]);
+  var list=targets.map(byId).filter(Boolean);
+  if(!list.length)return;
   pushUndo();
-  n.todo=TODO[(TODO.indexOf(n.todo)+1)%TODO.length];
-  render(); setSel(n.id); save();
+  var keep=list.slice().map(function(x){return x.id;}),keepPrim=sel;
+  var allSame=list.every(function(x){return x.mark===c;});
+  list.forEach(function(n){n.mark=allSame?"":c;});
+  render(); setSelMulti(keep,keepPrim); save();
+}
+function cycleTodo(){
+  var targets=selSet.length?selSet:(sel?[sel]:[]);
+  var list=targets.map(byId).filter(Boolean);
+  if(!list.length)return;
+  pushUndo();
+  var keep=list.map(function(x){return x.id;}),keepPrim=sel;
+  var ref=(sel&&byId(sel))||list[0];
+  var nextTodo=TODO[(TODO.indexOf(ref.todo)+1)%TODO.length];
+  list.forEach(function(n){n.todo=nextTodo;});
+  render(); setSelMulti(keep,keepPrim); save();
 }
 function paintSwatches(){
   var box=document.getElementById("swatches");best=box;box.innerHTML="";
+  var ref=sel?byId(sel):null;
   MARKS.forEach(function(c){
-    var b=document.createElement("button");b.className="sw"+(sel&&byId(sel)&&byId(sel).mark===c?" cur":"");
+    var b=document.createElement("button");b.className="sw"+(ref&&ref.mark===c?" cur":"");
     b.style.background=c;b.title="标记色";b.onclick=function(){setMark(c);};
     box.appendChild(b);
   });
   var cl=document.createElement("button");cl.className="sw";cl.style.background="#fff";cl.title="清除标记";
-  cl.textContent="";cl.style.border="2px solid #d9e1ee";cl.onclick=function(){ if(!sel)return; var n=byId(sel); if(n&&n.mark){pushUndo();n.mark="";render();setSel(n.id);save();} };
+  cl.textContent="";cl.style.border="2px solid #d9e1ee";
+  cl.onclick=function(){
+    var targets=(selSet.length?selSet:(sel?[sel]:[])).map(byId).filter(function(n){return n&&n.mark;});
+    if(!targets.length)return;
+    var keep=selSet.slice(),keepPrim=sel;
+    pushUndo();targets.forEach(function(n){n.mark="";});
+    render();setSelMulti(keep,keepPrim);save();
+  };
   box.appendChild(cl);
 }
 var best=null;
@@ -972,8 +1065,9 @@ var best=null;
 function syncLinkBar(){
   var bar=document.getElementById("linkbar");if(!bar)return;
   var cur=getSelLinkObj();
-  if(!cur){bar.classList.remove("on");return;}
+  if(!cur){bar.classList.remove("on");syncMultiBar();return;}
   bar.classList.add("on");
+  syncMultiBar();
   var col=cur.lnk.color||cur.fromNode.color;
   var box=document.getElementById("lbColors");
   if(box){
@@ -1002,6 +1096,7 @@ function syncLinkBar(){
 function toggleLink(){
   if(linkMode){exitLink();return;}
   if(!nodes.length){alert("请先新建或导入一张思维导图");return;}
+  if(boxSelMode)exitBoxSel();
   linkMode=true; linkFrom=null; linkMouse=null; linkCreateDrag=null;
   canvas.classList.add("linking");
   var bl=document.getElementById("bLink"); if(bl)bl.classList.add("on");
@@ -1144,13 +1239,37 @@ function del(id){
   });
   if(selLink&&sub.indexOf(selLink.from)>=0)selLink=null;
   if(linkFrom&&sub.indexOf(linkFrom)>=0)setLinkFrom(null);
-  sel=null;render();save();
+  setSelMulti([],null);render();save();
+}
+function delSelected(){
+  if(selSet.length<=1){if(sel)del(sel);else alert("先选一个节点");return;}
+  var targets=selSet.map(byId).filter(function(n){return n&&n.id!==rootId;});
+  if(!targets.length){toast("中心主题不能删除");return;}
+  var sub=[];
+  targets.forEach(function(t){subIds(t).forEach(function(sid){if(sub.indexOf(sid)<0)sub.push(sid);});});
+  if(!window.confirm("确定删除选中的 "+targets.length+" 个节点"+(sub.length>targets.length?"（含子节点共 "+sub.length+" 个）":"")+"？"))return;
+  pushUndo();
+  nodes=nodes.filter(function(x){return sub.indexOf(x.id)<0;});
+  nodes.forEach(function(x){
+    if(x.links&&x.links.length){
+      x.links=x.links.filter(function(l){var tid=typeof l==="string"?l:l.to;return sub.indexOf(tid)<0;});
+    }
+  });
+  if(selLink&&sub.indexOf(selLink.from)>=0)selLink=null;
+  if(linkFrom&&sub.indexOf(linkFrom)>=0)setLinkFrom(null);
+  setSelMulti([],null);render();save();
+  toast("已批量删除 "+sub.length+" 个节点");
 }
 function ensureVisibleSel(){
-  if(!sel)return;
-  var cur=byId(sel),seen={};
-  while(cur&&!isVis(cur)&&cur.parent&&!seen[cur.id]){seen[cur.id]=1;cur=byId(cur.parent);}
-  setSel(cur&&isVis(cur)?cur.id:null);
+  if(!selSet.length&&!sel)return;
+  var src=selSet.length?selSet:(sel?[sel]:[]);
+  var out=[];
+  src.forEach(function(sid){
+    var cur=byId(sid),seen={};
+    while(cur&&!isVis(cur)&&cur.parent&&!seen[cur.id]){seen[cur.id]=1;cur=byId(cur.parent);}
+    if(cur&&isVis(cur)&&out.indexOf(cur.id)<0)out.push(cur.id);
+  });
+  setSelMulti(out,sel);
 }
 function toggle(id,shallowOnly){
   var n=byId(id);if(!n||!kidsOf(id).length)return;
@@ -1169,6 +1288,30 @@ function toggle(id,shallowOnly){
   ensureVisibleSel();
   render();layoutAll();place();drawEdges();drawLinks();
   view.x+=(oldX-n.x)*view.s;view.y+=(oldY-n.y)*view.s;applyView();
+  paintSwatches();save();
+}
+function toggleMulti(){
+  if(selSet.length<=1){if(sel)toggle(sel);return;}
+  var list=selSet.map(byId).filter(function(n){return n&&kidsOf(n.id).length;});
+  if(!list.length){toast("选中的节点没有子节点");return;}
+  var anyExpanded=list.some(function(n){return !n.collapsed;});
+  var anchor=byId(sel)||list[0],oldX=anchor.x,oldY=anchor.y;
+  var keep=selSet.slice(),keepPrim=sel;
+  pushUndo();
+  list.forEach(function(n){
+    if(anyExpanded){
+      n.collapsed=true;
+    }else{
+      n.collapsed=false;
+      if(stepExpand){
+        kidsOf(n.id).forEach(function(c){if(kidsOf(c.id).length)c.collapsed=true;});
+      }
+    }
+  });
+  setSelMulti(keep,keepPrim);
+  ensureVisibleSel();
+  render();layoutAll();place();drawEdges();drawLinks();
+  view.x+=(oldX-anchor.x)*view.s;view.y+=(oldY-anchor.y)*view.s;applyView();
   paintSwatches();save();
 }
 function getSubtreeMaxDepth(startId){
@@ -1579,6 +1722,7 @@ function payload(includeLive){
     dirty:dirty,
     savedAt:Date.now(),
     sel:sel||null,
+    selSet:selSet.slice(),
     noteOpen:noteOpen,
     inEditor:isInEditor(),
     view:{x:view.x,y:view.y,s:view.s},
@@ -1657,11 +1801,14 @@ var savedDoc=null;
 function needsLayout(){ return nodes.every(function(n){return !n.x&&!n.y;}); }
 function bootFrom(d,src,name){
   clearUndo();
-  selLink=null;if(linkMode)exitLink();
-  if(!(d&&d.nodes&&d.nodes.length)){ nodes=[];rootId=null;sel=null;render();setStatus("");showStart();return; }
+  selLink=null;if(linkMode)exitLink();if(boxSelMode)exitBoxSel();
+  if(!(d&&d.nodes&&d.nodes.length)){ nodes=[];rootId=null;sel=null;selSet=[];render();setStatus("");showStart();return; }
   loadData(d);
   if(d.view&&typeof d.view.x==="number"){view={x:d.view.x,y:d.view.y,s:d.view.s||1};}
-  sel=(d.sel&&byId(d.sel))?d.sel:null;
+  var rSet=Array.isArray(d.selSet)?d.selSet:(d.sel?[d.sel]:[]);
+  var cleanSet=[];rSet.forEach(function(id){if(id&&byId(id)&&cleanSet.indexOf(id)<0)cleanSet.push(id);});
+  selSet=cleanSet;
+  sel=(d.sel&&cleanSet.indexOf(d.sel)>=0)?d.sel:(cleanSet.length?cleanSet[cleanSet.length-1]:null);
   ensureVisibleSel();
   render();
   if(needsLayout()){ layoutAll();place();drawEdges();drawLinks();setTimeout(function(){centerRoot(0.6);},30); }
@@ -1736,11 +1883,11 @@ function newMap(){
   if(nodes.length>1&&!window.confirm("新建会替换当前这张图。要先「⬇ 导出到本地」备份吗？"))return;
   if(nodes.length===0&&savedDoc&&!window.confirm("新建会覆盖上次的断点草稿，确定新建空白图吗？"))return;
   clearUndo();
-  selLink=null;if(linkMode)exitLink();
-  nodes=[];seq=1;rootId=null;sel=null;curLocalName=null;
+  selLink=null;if(linkMode)exitLink();if(boxSelMode)exitBoxSel();
+  nodes=[];seq=1;rootId=null;sel=null;selSet=[];curLocalName=null;
   build({text:"中心主题"},null,0,"#22304d");
   render();layoutAll();place();drawEdges();drawLinks();
-  hideStart();centerRoot(0.9);save();paintSwatches();
+  hideStart();centerRoot(0.9);save();paintSwatches();syncMultiBar();
   setTimeout(function(){ if(rootId)startEdit(rootId); },60);
 }
 function init(){
@@ -1749,7 +1896,7 @@ function init(){
     var offCkpt=parseLocal();
     if(offCkpt&&offCkpt.nodes&&offCkpt.nodes.length&&(offCkpt.dirty||offCkpt.inEditor)){
       savedDoc=offCkpt;
-      nodes=[];rootId=null;sel=null;render();showStart();
+      nodes=[];rootId=null;sel=null;selSet=[];render();showStart();
     }else{
       bootFrom(INITIAL,"local");
     }
@@ -1757,7 +1904,7 @@ function init(){
     return;
   }
   savedDoc=parseLocal();
-  nodes=[];rootId=null;sel=null;render();showStart();
+  nodes=[];rootId=null;sel=null;selSet=[];render();showStart();
 }
 
 function updateTitle(){
@@ -1924,7 +2071,7 @@ function toHtml(){
     var clone=document.documentElement.cloneNode(true);
     var clrIds=["nodes","edgeLayer","links","linkHandleLayer","levelbar","resumeBox","quick","fbHist"];
     clrIds.forEach(function(id){var el=clone.querySelector("#"+id);if(el)el.innerHTML="";});
-    ["export","help","feedback","notes","toast","dropmask","linkbar","linkModeBanner","imgModal","imgViewer"].forEach(function(id){
+    ["export","help","feedback","notes","toast","dropmask","linkbar","linkModeBanner","boxModeBanner","multiBar","imgModal","imgViewer"].forEach(function(id){
       var el=clone.querySelector("#"+id);if(el)el.classList.remove("on");
     });
     var st=clone.querySelector("#start");if(st)st.classList.remove("off");
@@ -2041,14 +2188,14 @@ function mdToTree(text){
 function applyTree(tree){
   if(!tree||!tree.text){alert("导入内容为空或格式不认识");return;}
   clearUndo();
-  selLink=null;if(linkMode)exitLink();
-  nodes=[];seq=1;rootId=null;sel=null;
+  selLink=null;if(linkMode)exitLink();if(boxSelMode)exitBoxSel();
+  nodes=[];seq=1;rootId=null;sel=null;selSet=[];
   build(tree,null,0,"#22304d");
   render();layoutAll();place();drawEdges();drawLinks();fit();
   hideStart();
   curLocalName=null;
   save(); updateTitle();
-  paintSwatches();
+  paintSwatches();syncMultiBar();
 }
 function openFile(f){
   if(!f)return;
@@ -2298,7 +2445,8 @@ var ctxMenu=document.getElementById("ctxmenu");
 function closeCtxMenu(){if(ctxMenu)ctxMenu.style.display="none";}
 function openCtxMenu(id,x,y){
   var n=byId(id);if(!n||!ctxMenu)return;
-  setSel(id);paintSwatches();
+  var isBatch=(selSet.length>1&&isSelected(id));
+  if(!isBatch)setSel(id);
   ctxMenu.innerHTML="";
   var addBtn=function(label,shortcut,fn,cls){
     var b=document.createElement("button");if(cls)b.className=cls;
@@ -2308,6 +2456,23 @@ function openCtxMenu(id,x,y){
     ctxMenu.appendChild(b);
   };
   var addSep=function(){var s=document.createElement("div");s.className="sep";ctxMenu.appendChild(s);};
+  if(isBatch){
+    var hd=document.createElement("div");
+    hd.style.cssText="padding:5px 10px 6px;font-size:11.5px;font-weight:700;color:#2b58d4";
+    hd.textContent="已同时选中 "+selSet.length+" 个节点";
+    ctxMenu.appendChild(hd);
+    addSep();
+    addBtn("批量折叠 / 展开","Space",toggleMulti);
+    addBtn("批量切换待办","Alt+T",cycleTodo);
+    addBtn("仅选中当前节点","",function(){setSel(id);});
+    addSep();
+    addBtn("批量删除选中节点","Del",delSelected,"danger");
+    ctxMenu.style.display="block";
+    var mw0=ctxMenu.offsetWidth||210,mh0=ctxMenu.offsetHeight||180;
+    ctxMenu.style.left=Math.min(x,window.innerWidth-mw0-8)+"px";
+    ctxMenu.style.top=Math.min(y,window.innerHeight-mh0-8)+"px";
+    return;
+  }
   var kids=kidsOf(id);
   if(kids.length){
     if(n.collapsed){
@@ -2429,20 +2594,51 @@ canvas.addEventListener("pointerdown",function(e){
       return;
     }
     if(selLink){selLink=null;drawLinks();}
+    if(e.ctrlKey||e.metaKey||e.shiftKey||boxSelMode){
+      e.preventDefault();
+      lastTap={id:null,t:0};
+      toggleSel(id);
+      return;
+    }
     var now=Date.now();
     if(lastTap.id===id&&now-lastTap.t<420){lastTap={id:null,t:0};setSel(id);if(e.target.closest(".node-img-wrap"))openImgViewer(id);else startEdit(id);e.preventDefault();return;}
     lastTap={id:id,t:now};
-    setSel(id);paintSwatches();
+    var wasMulti=(selSet.length>1&&isSelected(id));
+    if(wasMulti){
+      sel=id;syncNotePanel();syncMultiBar();paintSwatches();
+    }else{
+      setSel(id);
+    }
     nodeEl.style.zIndex=++zTop;
     var n=byId(id);
-    drag={id:id,startX:e.clientX,startY:e.clientY,moved:false,sub:subIds(n),orig:{},preSnap:takeSnap()};
+    var dragSub=[];
+    if(wasMulti){
+      selSet.forEach(function(sid){
+        var sn=byId(sid);
+        if(sn)subIds(sn).forEach(function(k){if(dragSub.indexOf(k)<0)dragSub.push(k);});
+      });
+    }else{
+      dragSub=subIds(n);
+    }
+    drag={id:id,multi:wasMulti,wasMulti:wasMulti,startX:e.clientX,startY:e.clientY,moved:false,sub:dragSub,orig:{},preSnap:takeSnap()};
     drag.sub.forEach(function(sid){var s=byId(sid);drag.orig[sid]={x:s.x,y:s.y};});
     try{canvas.setPointerCapture(e.pointerId);}catch(_){}
     e.preventDefault();
   }else{
     if(linkFrom){setLinkFrom(null);}
     if(selLink){selLink=null;drawLinks();}
-    pan={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};
+    if(!linkMode&&(boxSelMode||e.shiftKey||e.ctrlKey||e.metaKey)){
+      e.preventDefault();
+      var rectB=canvas.getBoundingClientRect();
+      var sx0=e.clientX-rectB.left,sy0=e.clientY-rectB.top;
+      var additive=!!(e.ctrlKey||e.metaKey||e.shiftKey);
+      marquee={startX:sx0,startY:sy0,additive:additive,baseSet:additive?selSet.slice():[],moved:false};
+      var sb=document.getElementById("selBox");
+      if(sb){sb.style.left=sx0+"px";sb.style.top=sy0+"px";sb.style.width="0px";sb.style.height="0px";sb.style.display="block";}
+      try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+      return;
+    }
+    pan={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,moved:false};
     canvas.classList.add("pan");
     try{canvas.setPointerCapture(e.pointerId);}catch(_){}
   }
@@ -2479,33 +2675,62 @@ canvas.addEventListener("pointermove",function(e){
     linkMouse={x:(e.clientX-r0.left-view.x)/view.s,y:(e.clientY-r0.top-view.y)/view.s};
     drawLinks();
   }
+  if(marquee){
+    var rectM=canvas.getBoundingClientRect();
+    var cx=e.clientX-rectM.left,cy=e.clientY-rectM.top;
+    if(Math.hypot(cx-marquee.startX,cy-marquee.startY)>3)marquee.moved=true;
+    var lx=Math.min(marquee.startX,cx),ty=Math.min(marquee.startY,cy);
+    var lw=Math.abs(cx-marquee.startX),lh=Math.abs(cy-marquee.startY);
+    var sb=document.getElementById("selBox");
+    if(sb){sb.style.left=lx+"px";sb.style.top=ty+"px";sb.style.width=lw+"px";sb.style.height=lh+"px";}
+    if(marquee.moved){
+      var wx0=(lx-view.x)/view.s,wy0=(ty-view.y)/view.s;
+      var wx1=(lx+lw-view.x)/view.s,wy1=(ty+lh-view.y)/view.s;
+      var hitIds=marquee.baseSet.slice();
+      nodes.forEach(function(nd){
+        if(!isVis(nd)||!nd._el)return;
+        if(!(nd.x+nd.w<wx0||nd.x>wx1||nd.y+nd.h<wy0||nd.y>wy1)){
+          if(hitIds.indexOf(nd.id)<0)hitIds.push(nd.id);
+        }
+      });
+      setSelMulti(hitIds,hitIds[hitIds.length-1]||null);
+    }
+    return;
+  }
   if(drag){
     var dx=e.clientX-drag.startX,dy=e.clientY-drag.startY;
     if(!drag.moved&&Math.sqrt(dx*dx+dy*dy)<4)return;
     if(!drag.moved){
       drag.moved=true;
-      var dn=byId(drag.id);if(dn&&dn._el)dn._el.classList.add("dragging");
+      if(drag.multi){
+        selSet.forEach(function(sid){var s=byId(sid);if(s&&s._el)s._el.classList.add("dragging");});
+      }else{
+        var dn=byId(drag.id);if(dn&&dn._el)dn._el.classList.add("dragging");
+      }
     }
     var wx=dx/view.s,wy=dy/view.s;
-    drag.sub.forEach(function(sid){var s=byId(sid),o=drag.orig[sid];s.x=o.x+wx;s.y=o.y+wy;});
+    drag.sub.forEach(function(sid){var s=byId(sid),o=drag.orig[sid];if(s&&o){s.x=o.x+wx;s.y=o.y+wy;}});
     place();drawEdges();drawLinks();
-    var rect=canvas.getBoundingClientRect();
-    var pwx=(e.clientX-rect.left-view.x)/view.s,pwy=(e.clientY-rect.top-view.y)/view.s;
-    var hit=nodeAt(e.clientX,e.clientY,drag.sub);
-    var reord=findReorderTarget(drag.id,pwx,pwy,hit);
-    if(reord){
-      setDrop(null);
-      setReorder(reord);
-    }else{
-      setReorder(null);
-      if(hit&&hit.id===rootId){
-        var dropSide=(pwx<hit.x+hit.w/2)?"left":"right";
-        setDrop(hit.id,dropSide);
+    if(!drag.multi){
+      var rect=canvas.getBoundingClientRect();
+      var pwx=(e.clientX-rect.left-view.x)/view.s,pwy=(e.clientY-rect.top-view.y)/view.s;
+      var hit=nodeAt(e.clientX,e.clientY,drag.sub);
+      var reord=findReorderTarget(drag.id,pwx,pwy,hit);
+      if(reord){
+        setDrop(null);
+        setReorder(reord);
       }else{
-        setDrop(hit?hit.id:null);
+        setReorder(null);
+        if(hit&&hit.id===rootId){
+          var dropSide=(pwx<hit.x+hit.w/2)?"left":"right";
+          setDrop(hit.id,dropSide);
+        }else{
+          setDrop(hit?hit.id:null);
+        }
       }
     }
   }else if(pan){
+    if(Math.hypot(e.clientX-pan.x,e.clientY-pan.y)>4)pan.moved=true;
     view.x=pan.vx+(e.clientX-pan.x);view.y=pan.vy+(e.clientY-pan.y);applyView();
   }
 });
@@ -2526,26 +2751,49 @@ function endPointer(e){
     try{canvas.releasePointerCapture(e.pointerId);}catch(_){}
     return;
   }
+  if(marquee){
+    var mq=marquee;marquee=null;
+    var sb=document.getElementById("selBox");if(sb)sb.style.display="none";
+    if(!mq.moved&&!mq.additive&&selSet.length){setSelMulti([],null);}
+    else if(mq.moved&&selSet.length>1){toast("已框选 "+selSet.length+" 个节点");}
+    try{canvas.releasePointerCapture(e.pointerId);}catch(_){}
+    return;
+  }
   if(drag){
-    var dn=byId(drag.id);if(dn&&dn._el)dn._el.classList.remove("dragging");
+    if(drag.multi){
+      selSet.forEach(function(sid){var s=byId(sid);if(s&&s._el)s._el.classList.remove("dragging");});
+    }else{
+      var dn=byId(drag.id);if(dn&&dn._el)dn._el.classList.remove("dragging");
+    }
     if(drag.moved){
       var ok=false;
-      if(drag.lastDrop)ok=reparent(drag.id,drag.lastDrop,drag.preSnap,drag.lastDropSide);
-      else if(drag.lastReorder)ok=reorderNode(drag.id,drag.lastReorder.slot,drag.preSnap,drag.lastReorder.targetSide);
+      if(!drag.multi){
+        if(drag.lastDrop)ok=reparent(drag.id,drag.lastDrop,drag.preSnap,drag.lastDropSide);
+        else if(drag.lastReorder)ok=reorderNode(drag.id,drag.lastReorder.slot,drag.preSnap,drag.lastReorder.targetSide);
+      }
       setDrop(null);setReorder(null);
       if(!ok){pushUndo(drag.preSnap);save();}
     }else{
       setDrop(null);setReorder(null);
-      focusImeProxy();
+      if(drag.wasMulti)setSel(drag.id);
+      else focusImeProxy();
     }
     drag=null;
   }
-  if(pan){pan=null;canvas.classList.remove("pan");saveView();}
+  if(pan){
+    var pMoved=pan.moved;pan=null;canvas.classList.remove("pan");
+    if(!pMoved&&selSet.length)setSelMulti([],null);
+    if(pMoved)saveView();
+  }
   try{canvas.releasePointerCapture(e.pointerId);}catch(_){}
 }
 canvas.addEventListener("pointerup",endPointer);
 canvas.addEventListener("pointercancel",function(e){
-  if(drag){var dn=byId(drag.id);if(dn&&dn._el)dn._el.classList.remove("dragging");}
+  if(drag){
+    if(drag.multi)selSet.forEach(function(sid){var s=byId(sid);if(s&&s._el)s._el.classList.remove("dragging");});
+    else{var dn=byId(drag.id);if(dn&&dn._el)dn._el.classList.remove("dragging");}
+  }
+  marquee=null;var sb=document.getElementById("selBox");if(sb)sb.style.display="none";
   setDrop(null);setReorder(null);drag=null;pan=null;linkDrag=null;linkCreateDrag=null;canvas.classList.remove("pan");
 });
 canvas.addEventListener("dblclick",function(e){
@@ -2594,6 +2842,8 @@ document.addEventListener("keydown",function(e){
     if(linkFrom){setLinkFrom(null);return;}
     if(selLink){selLink=null;drawLinks();return;}
     if(linkMode){exitLink();return;}
+    if(boxSelMode){exitBoxSel();return;}
+    if(selSet.length>1){setSelMulti([],null);return;}
     closeNotes();return;
   }
   var isProxy=(e.target===imeProxy);
@@ -2603,6 +2853,13 @@ document.addEventListener("keydown",function(e){
   if((e.ctrlKey||e.metaKey)&&!e.altKey){
     if(e.key==="z"||e.key==="Z"){e.preventDefault();if(e.shiftKey)redo();else undo();return;}
     if(e.key==="y"||e.key==="Y"){e.preventDefault();redo();return;}
+    if((e.key==="a"||e.key==="A")&&isInEditor()){
+      e.preventDefault();
+      var visIds=nodes.filter(isVis).map(function(x){return x.id;});
+      setSelMulti(visIds,sel||rootId);
+      if(visIds.length>1)toast("已选中全部 "+visIds.length+" 个可见节点");
+      return;
+    }
     return;
   }
   if(e.altKey&&!e.ctrlKey&&!e.metaKey){
@@ -2614,20 +2871,21 @@ document.addEventListener("keydown",function(e){
     if((e.key==="a"||e.key==="A")&&nodes.length){e.preventDefault();expandAll();return;}
     if(e.key==="n"||e.key==="N"){e.preventDefault();openNotes();return;}
     if(e.key==="i"||e.key==="I"){e.preventDefault();openImgModal();return;}
+    if(e.key==="s"||e.key==="S"){e.preventDefault();toggleBoxSel();return;}
     if(e.key==="t"||e.key==="T"){e.preventDefault();cycleTodo();return;}
     if(e.key==="l"||e.key==="L"){e.preventDefault();toggleLink();return;}
-    if(e.key==="ArrowUp"&&sel){e.preventDefault();moveSibling(sel,-1);return;}
-    if(e.key==="ArrowDown"&&sel){e.preventDefault();moveSibling(sel,1);return;}
+    if(e.key==="ArrowUp"&&sel&&selSet.length===1){e.preventDefault();moveSibling(sel,-1);return;}
+    if(e.key==="ArrowDown"&&sel&&selSet.length===1){e.preventDefault();moveSibling(sel,1);return;}
     return;
   }
   if((e.key==="Delete"||e.key==="Backspace")&&selLink){e.preventDefault();removeSelectedLink();return;}
-  if(!sel)return;
-  if(e.key===" "){e.preventDefault();toggle(sel);}
-  else if(e.key==="Tab"){e.preventDefault();addChild(sel,sel===rootId&&e.shiftKey?{side:"left"}:undefined);}
-  else if(e.key==="Enter"){e.preventDefault();addSibling(sel);}
-  else if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();del(sel);}
-  else if(e.key==="F2"){e.preventDefault();startEdit(sel);}
-  else if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&((e.key.length===1&&e.key!==" ")||e.key==="Process"||e.isComposing||e.keyCode===229)){
+  if(!sel&&!selSet.length)return;
+  if(e.key===" "){e.preventDefault();if(selSet.length>1)toggleMulti();else toggle(sel);}
+  else if(e.key==="Tab"&&sel){e.preventDefault();addChild(sel,sel===rootId&&e.shiftKey?{side:"left"}:undefined);}
+  else if(e.key==="Enter"&&sel){e.preventDefault();addSibling(sel);}
+  else if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();delSelected();}
+  else if(e.key==="F2"&&sel){e.preventDefault();startEdit(sel);}
+  else if(selSet.length===1&&sel&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&((e.key.length===1&&e.key!==" ")||e.key==="Process"||e.isComposing||e.keyCode===229)){
     if(!isProxy){ startEdit(sel); }
   }
 });
@@ -2645,9 +2903,15 @@ $("sNew").onclick=newMap;
 $("sOpen").onclick=function(){$("fileIn").click();};
 $("bAdd").onclick=function(){if(sel)addChild(sel);else alert("先选一个节点（点它一下）");};
 $("bRename").onclick=function(){if(sel)startEdit(sel);else alert("先选一个节点");};
-$("bDel").onclick=function(){if(sel)del(sel);else alert("先选一个节点");};
+$("bDel").onclick=function(){if(selSet.length>1)delSelected();else if(sel)del(sel);else alert("先选一个节点");};
 $("bNote").onclick=openNotes;
 $("bImg").onclick=function(){openImgModal();};
+$("bBoxSel").onclick=toggleBoxSel;
+$("bExitBoxMode").onclick=exitBoxSel;
+$("mbToggle").onclick=toggleMulti;
+$("mbTodo").onclick=cycleTodo;
+$("mbDel").onclick=delSelected;
+$("mbClear").onclick=function(){setSelMulti([],null);};
 $("imDrop").onclick=function(){$("imgFileIn").click();};
 $("imUrlBtn").onclick=function(){
   var u=($("imUrlIn").value||"").trim();
