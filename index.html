@@ -594,7 +594,7 @@ function build(node,parentId,depth,color,side){
   (node.children||[]).forEach(function(c,i){build(c,id,depth+1,depth===0?PALETTE[i%PALETTE.length]:color,depth===0?(c.side||side||"right"):"");});
 }
 
-var HGAP=64,VGAP=14;
+var HGAP=68,VGAP=18;
 function layoutAll(){
   var r=byId(rootId);if(!r)return;
   var vis=nodes.filter(isVis);if(!vis.length)return;
@@ -623,15 +623,34 @@ function layoutAll(){
       for(d=2;d<=maxD;d++)colAnchor[d]=colAnchor[d-1]-colW[d-1]-HGAP;
     }
     var cursor=0,seenW={};
-    topKids.forEach(function(tk){
-      (function walkNode(n){
-        if(!n||seenW[n.id])return;seenW[n.id]=1;
-        n.x=isLeft?(colAnchor[n.depth]-n.w):colAnchor[n.depth];
-        var kids=n.collapsed?[]:kidsOf(n.id).filter(isVis);
-        if(!kids.length){n.y=cursor;cursor+=n.h+VGAP;}
-        else{kids.forEach(walkNode);var a=kids[0],b=kids[kids.length-1];n.y=(a.y+b.y+b.h)/2-n.h/2;}
-      })(tk);
-    });
+    function walkNode(n){
+      if(!n||seenW[n.id])return [];
+      seenW[n.id]=1;
+      n.x=isLeft?(colAnchor[n.depth]-n.w):colAnchor[n.depth];
+      var kids=n.collapsed?[]:kidsOf(n.id).filter(isVis);
+      if(!kids.length){
+        n.y=cursor;cursor+=n.h+VGAP;
+        return [n];
+      }
+      var startY=cursor,desc=[];
+      kids.forEach(function(k){
+        var sub=walkNode(k);
+        for(var i=0;i<sub.length;i++)desc.push(sub[i]);
+      });
+      var a=kids[0],b=kids[kids.length-1];
+      var ny=(a.y+b.y+b.h)/2-n.h/2;
+      if(ny<startY){
+        var shift=startY-ny;
+        for(var i=0;i<desc.length;i++)desc[i].y+=shift;
+        cursor+=shift;
+        ny=startY;
+      }
+      n.y=ny;
+      if(n.y+n.h+VGAP>cursor)cursor=n.y+n.h+VGAP;
+      desc.push(n);
+      return desc;
+    }
+    topKids.forEach(function(tk){walkNode(tk);});
     var first=topKids[0],last=topKids[topKids.length-1];
     var cy=(first.y+last.y+last.h)/2;
     subList.forEach(function(n){n.y-=cy;});
@@ -639,6 +658,67 @@ function layoutAll(){
   layoutBranch(rightKids,false);
   layoutBranch(leftKids,true);
   r.y=-r.h/2;
+}
+function relayoutKeepAnchor(anchorId){
+  var a=anchorId?byId(anchorId):null;
+  var oldX=a?a.x:0,oldY=a?a.y:0;
+  layoutAll();place();drawEdges();drawLinks();
+  if(a){view.x+=(oldX-a.x)*view.s;view.y+=(oldY-a.y)*view.s;applyView();}
+}
+function hasNodeOverlap(px,py){
+  var gx=(px===undefined)?4:px,gy=(py===undefined)?4:py;
+  var vis=nodes.filter(isVis);
+  for(var i=0;i<vis.length;i++){
+    var a=vis[i];
+    for(var j=i+1;j<vis.length;j++){
+      var b=vis[j];
+      if(a.x<b.x+b.w+gx && a.x+a.w+gx>b.x && a.y<b.y+b.h+gy && a.y+a.h+gy>b.y)return true;
+    }
+  }
+  return false;
+}
+function resolveOverlaps(fixedIds,px,py){
+  var gx=(px===undefined)?12:px,gy=(py===undefined)?12:py;
+  var fixed={};if(fixedIds)fixedIds.forEach(function(id){fixed[id]=1;});
+  if(rootId)fixed[rootId]=1;
+  var vis=nodes.filter(isVis).slice().sort(function(a,b){return (a.y-b.y)||(a.x-b.x);});
+  for(var pass=0;pass<24;pass++){
+    var changed=false;
+    for(var i=0;i<vis.length;i++){
+      var a=vis[i];
+      for(var j=i+1;j<vis.length;j++){
+        var b=vis[j];
+        if(!(a.x<b.x+b.w+gx && a.x+a.w+gx>b.x && a.y<b.y+b.h+gy && a.y+a.h+gy>b.y))continue;
+        var ox=Math.min(a.x+a.w+gx-b.x, b.x+b.w+gx-a.x);
+        var oy=Math.min(a.y+a.h+gy-b.y, b.y+b.h+gy-a.y);
+        var af=!!fixed[a.id], bf=!!fixed[b.id];
+        var moveA=0,moveB=0;
+        if(af&&!bf)moveB=1;
+        else if(bf&&!af)moveA=1;
+        else{moveA=0.5;moveB=0.5;}
+        if(oy<=ox*1.35){
+          var dirY=((a.y+a.h/2)<=(b.y+b.h/2))?1:-1;
+          if(moveA)a.y-=dirY*oy*moveA;
+          if(moveB)b.y+=dirY*oy*moveB;
+        }else{
+          var dirX=((a.x+a.w/2)<=(b.x+b.w/2))?1:-1;
+          if(moveA)a.x-=dirX*ox*moveA;
+          if(moveB)b.x+=dirX*ox*moveB;
+        }
+        changed=true;
+      }
+    }
+    if(!changed)break;
+  }
+}
+var imgReflowRaf=0;
+function scheduleImgReflow(){
+  if(imgReflowRaf)return;
+  imgReflowRaf=requestAnimationFrame(function(){
+    imgReflowRaf=0;
+    if(hasNodeOverlap(10,10))relayoutKeepAnchor(sel||rootId);
+    else{place();drawEdges();drawLinks();}
+  });
 }
 
 function render(){
@@ -676,14 +756,14 @@ function render(){
             var nw=nodeRef._el.offsetWidth,nh=nodeRef._el.offsetHeight;
             if(nw!==nodeRef.w||nh!==nodeRef.h){
               nodeRef.w=nw;nodeRef.h=nh;
-              place();drawEdges();drawLinks();
+              scheduleImgReflow();
             }
           }
         };
         imgEl.onerror=function(){
           imgEl.classList.add("broken");
           imgEl.style.height="48px";
-          if(nodeRef._el){nodeRef.w=nodeRef._el.offsetWidth;nodeRef.h=nodeRef._el.offsetHeight;place();drawEdges();drawLinks();}
+          if(nodeRef._el){nodeRef.w=nodeRef._el.offsetWidth;nodeRef.h=nodeRef._el.offsetHeight;scheduleImgReflow();}
         };
       })(n,im);
       var iActs=document.createElement("div");iActs.className="img-acts";
@@ -1160,7 +1240,7 @@ function cycleTodo(){
   var ref=(sel&&byId(sel))||list[0];
   var nextTodo=TODO[(TODO.indexOf(ref.todo)+1)%TODO.length];
   list.forEach(function(n){n.todo=nextTodo;});
-  render(); setSelMulti(keep,keepPrim); save();
+  render(); if(hasNodeOverlap(8,8))relayoutKeepAnchor(keepPrim||rootId); setSelMulti(keep,keepPrim); save();
 }
 function paintSwatches(){
   var box=document.getElementById("swatches");best=box;box.innerHTML="";
@@ -1314,9 +1394,12 @@ function startEdit(id,opts){
     var t=(label.textContent||"").replace(/^\s+|\s+$/g,"");
     var nextText=t||"新节点";
     if(nextText!==oldText)pushUndo(beforeSnap);
+    var prevW=n.w,prevH=n.h;
     n.text=nextText;label.textContent=n.text;
     n.w=n._el.offsetWidth;n.h=n._el.offsetHeight;
-    place();drawEdges();drawLinks();save();syncNotePanel();
+    if(Math.abs(n.w-prevW)>1||Math.abs(n.h-prevH)>1){relayoutKeepAnchor(n.id);}
+    else{place();drawEdges();drawLinks();}
+    save();syncNotePanel();
     if(sel===id)setTimeout(focusImeProxy,0);
   };
   label.addEventListener("blur",done,{once:true});
@@ -1327,18 +1410,17 @@ function addChild(pid,opts){
   var p=byId(pid);if(!p)return;
   pushUndo();
   var reqSide=(opts&&opts.side)||(p.id===rootId?"right":nodeSide(p));
-  var sameKids=(p.id===rootId)?kidsOf(pid).filter(function(k){return nodeSide(k)===reqSide;}):kidsOf(pid);
-  var idx=sameKids.length,id="n"+(seq++);
-  var nx=(reqSide==="left")?(p.x-136):(p.x+p.w+70);
-  var ny=p.y+(idx%6)*34;
+  var id="n"+(seq++);
   var color=(p.depth===0?PALETTE[kidsOf(pid).length%PALETTE.length]:p.color);
   nodes.push(fresh({id:id,text:"新节点",parent:pid,depth:p.depth+1,side:(p.id===rootId?reqSide:""),
-    color:color,x:nx,y:ny}));
+    color:color,x:p.x,y:p.y}));
   p.collapsed=false;
+  render();relayoutKeepAnchor(p.id);
   if(p.id===rootId&&reqSide==="left"&&(p.x*view.s+view.x)<200){
     view.x=Math.max(view.x,canvas.clientWidth*0.48-(p.x+p.w/2)*view.s);
+    applyView();
   }
-  render();setSel(id);save();
+  setSel(id);paintSwatches();save();
   setTimeout(function(){startEdit(id);},0);
 }
 function addSibling(id){
@@ -1347,8 +1429,9 @@ function addSibling(id){
   var sd=nodeSide(n0);
   var id="n"+(seq++);
   var color=(n0.parent===rootId?PALETTE[kidsOf(rootId).length%PALETTE.length]:n0.color);
-  nodes.push(fresh({id:id,text:"新节点",parent:n0.parent,depth:n0.depth,side:(n0.parent===rootId?sd:""),color:color,x:n0.x,y:n0.y+n0.h+16}));
-  render();setSel(id);save();
+  nodes.push(fresh({id:id,text:"新节点",parent:n0.parent,depth:n0.depth,side:(n0.parent===rootId?sd:""),color:color,x:n0.x,y:n0.y+n0.h+18}));
+  render();relayoutKeepAnchor(n0.id);
+  setSel(id);paintSwatches();save();
   setTimeout(function(){startEdit(id);},0);
 }
 function del(id){
@@ -1364,7 +1447,7 @@ function del(id){
   });
   if(selLink&&sub.indexOf(selLink.from)>=0)selLink=null;
   if(linkFrom&&sub.indexOf(linkFrom)>=0)setLinkFrom(null);
-  setSelMulti([],null);render();save();
+  setSelMulti([],null);render();relayoutKeepAnchor(rootId);paintSwatches();save();
 }
 function delSelected(){
   if(selSet.length<=1){if(sel)del(sel);else alert("先选一个节点");return;}
@@ -1382,7 +1465,7 @@ function delSelected(){
   });
   if(selLink&&sub.indexOf(selLink.from)>=0)selLink=null;
   if(linkFrom&&sub.indexOf(linkFrom)>=0)setLinkFrom(null);
-  setSelMulti([],null);render();save();
+  setSelMulti([],null);render();relayoutKeepAnchor(rootId);paintSwatches();save();
   toast("已批量删除 "+sub.length+" 个节点");
 }
 function delSingleKeepChildren(id){
@@ -1693,11 +1776,8 @@ function reparent(nodeId,newParentId,preSnap,dropSide){
     view.x+=(oldPX-p.x)*view.s;view.y+=(oldPY-p.y)*view.s;applyView();
     setSel(n.id);paintSwatches();save();
   }else{
-    var isLeft=(nodeSide(n)==="left");
-    var sibs=sibsOf(n).length;
-    var dx=(isLeft?(p.x-70-n.w):(p.x+p.w+70))-n.x,dy=(p.y+(sibs-1)*40)-n.y;
-    subIds(n).forEach(function(id){var s=byId(id);s.x+=dx;s.y+=dy;});
-    render();save();
+    render();relayoutKeepAnchor(p.id);
+    setSel(n.id);paintSwatches();save();
   }
   return true;
 }
@@ -2026,7 +2106,10 @@ function bootFrom(d,src,name){
   ensureVisibleSel();
   render();
   if(needsLayout()){ layoutAll();place();drawEdges();drawLinks();setTimeout(function(){centerRoot(0.6);},30); }
-  else applyView();
+  else{
+    if(hasNodeOverlap(6,6)){resolveOverlaps([rootId],14,14);place();drawEdges();drawLinks();}
+    applyView();
+  }
   hideStart();
   if(src==="local"){ curLocalName=name||null; dirty=false; setStatus("draft"); }
   else { curLocalName=(d&&d.localName)||null; dirty=!!(d&&d.dirty); setStatus(src==="checkpoint"?"restored":"draft"); }
@@ -3020,7 +3103,14 @@ function endPointer(e){
         else if(drag.lastReorder)ok=reorderNode(drag.id,drag.lastReorder.slot,drag.preSnap,drag.lastReorder.targetSide);
       }
       setDrop(null);setReorder(null);
-      if(!ok){pushUndo(drag.preSnap);save();}
+      if(!ok){
+        if(hasNodeOverlap(6,6)){
+          var movedIds=drag.multi?selSet.slice():(drag.sub||[drag.id]);
+          resolveOverlaps(movedIds,12,12);
+          place();drawEdges();drawLinks();
+        }
+        pushUndo(drag.preSnap);save();
+      }
     }else{
       setDrop(null);setReorder(null);
       if(drag.wasMulti)setSel(drag.id);
@@ -3238,7 +3328,7 @@ $("lbResetPos").onclick=function(){
 };
 $("lbDelete").onclick=removeSelectedLink;
 $("lbClose").onclick=function(){selectLink(null,-1);};
-$("bRelayout").onclick=function(){pushUndo();layoutAll();render();paintSwatches();save();};
+$("bRelayout").onclick=function(){pushUndo();render();relayoutKeepAnchor(sel||rootId);paintSwatches();save();toast("已自动重排并消除节点重叠");};
 $("bFit").onclick=fit;
 $("bZin").onclick=function(){zoomBy(1.2);};
 $("bZout").onclick=function(){zoomBy(1/1.2);};
