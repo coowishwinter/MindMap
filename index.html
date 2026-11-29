@@ -278,7 +278,8 @@ code{background:#f4f6fb;border-radius:4px;padding:1px 5px;font-size:12px}
   <button id="bRedo" disabled title="重做 (Ctrl+Y)">↷ 重做</button>
   <button class="primary" id="bAdd">＋ 子节点</button>
   <button id="bRename">✎ 编辑</button>
-  <button id="bDel">🗑 删除</button>
+  <button id="bDel" title="删除选中节点及其子节点 (Del)">🗑 删除</button>
+  <button id="bDelOnly" title="仅删除当前节点，将其子节点保留并上移一级 (Shift+Del)">✂ 删节点留子</button>
   <button id="bNote">📝 备注</button>
   <button id="bImg" title="为选中节点插入或调整图片 (Alt+I)">🖼 图片</button>
   <span id="swatches" style="display:flex;gap:4px;align-items:center;padding:0 2px"></span>
@@ -306,7 +307,8 @@ code{background:#f4f6fb;border-radius:4px;padding:1px 5px;font-size:12px}
   <span class="mb-sep"></span>
   <button id="mbToggle" title="批量折叠/展开 (Space)">⊟ 折叠/展开</button>
   <button id="mbTodo" title="批量切换待办 (Alt+T)">☐ 待办</button>
-  <button class="danger" id="mbDel" title="批量删除选中节点 (Del)">🗑 批量删除</button>
+  <button class="danger" id="mbDel" title="批量删除选中节点及子节点 (Del)">🗑 批量删除</button>
+  <button class="danger" id="mbDelOnly" title="仅删除选中节点，保留其子节点 (Shift+Del)">✂ 仅删节点(留子)</button>
   <button id="mbClear" title="取消多选 (Esc)">✕ 取消多选</button>
 </div>
 <div id="linkbar">
@@ -390,7 +392,7 @@ code{background:#f4f6fb;border-radius:4px;padding:1px 5px;font-size:12px}
     <tr><td><b>直接输入替换</b></td><td><b>单击选中节点后直接打字</b>，将自动进入输入状态并全部替换该节点原内容</td></tr>
     <tr><td>编辑 / 局部选取</td><td>双击节点或点「✎ 编辑」进入全选编辑；<b>单击文本</b>切入光标输入，<b>拖拽或双击词组</b>局部选取内容；<kbd>Enter</kbd> 确认</td></tr>
     <tr><td><b>回撤 / 重做</b></td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> 回撤上一步操作，<kbd>Ctrl</kbd>+<kbd>Y</kbd> 或 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> 重做（工具栏也提供按钮）</td></tr>
-    <tr><td>删除</td><td>选中后 <kbd>Del</kbd>（含子节点，会先确认）</td></tr>
+    <tr><td>删除</td><td>选中后 <kbd>Del</kbd> 删除节点及子节点；<kbd>Shift</kbd>+<kbd>Del</kbd> 或点「✂ 删节点留子」<b>仅删除当前节点并保留其子节点</b></td></tr>
     <tr><td><b>备注</b></td><td><kbd>Alt</kbd>+<kbd>N</kbd> 或点「📝 备注」→ 右侧面板写细节；节点右下出现 <b>≡</b> 表示有备注</td></tr>
     <tr><td><b>插入图片</b></td><td>选中节点后点「🖼 图片」（或 <kbd>Alt</kbd>+<kbd>I</kbd> / 右键节点）选择本地图片或填图片链接；也可直接<b>粘贴截图 (<kbd>Ctrl</kbd>+<kbd>V</kbd>)</b> 或<b>把图片拖到节点上</b>；支持调宽度与点击大图预览</td></tr>
     <tr><td><b>标记颜色</b></td><td>点击工具栏色点标记或清除颜色</td></tr>
@@ -1382,6 +1384,94 @@ function delSelected(){
   if(linkFrom&&sub.indexOf(linkFrom)>=0)setLinkFrom(null);
   setSelMulti([],null);render();save();
   toast("已批量删除 "+sub.length+" 个节点");
+}
+function delSingleKeepChildren(id){
+  var n=byId(id);if(!n)return;
+  if(n.id===rootId){toast("中心主题不能删除");return;}
+  var kids=kidsOf(n.id);
+  if(!kids.length){del(id);return;}
+  pushUndo();
+  var idx=nodes.indexOf(n);
+  var keepSide=(n.parent===rootId)?nodeSide(n):"";
+  var kidSet={};
+  kids.forEach(function(k){
+    kidSet[k.id]=1;
+    k.parent=n.parent;
+    k.side=keepSide;
+  });
+  var nextNodes=[];
+  for(var i=0;i<nodes.length;i++){
+    if(i===idx){
+      for(var j=0;j<kids.length;j++)nextNodes.push(kids[j]);
+      continue;
+    }
+    var cur=nodes[i];
+    if(cur.id===n.id||kidSet[cur.id])continue;
+    nextNodes.push(cur);
+  }
+  nodes=nextNodes;
+  nodes.forEach(function(x){
+    if(x.links&&x.links.length){
+      x.links=x.links.filter(function(l){var tid=typeof l==="string"?l:l.to;return tid!==n.id;});
+    }
+  });
+  if(selLink&&(selLink.from===n.id||selLink.to===n.id))selLink=null;
+  if(linkFrom===n.id)setLinkFrom(null);
+  recomputeDepth();
+  var r=byId(rootId),oldRX=r?r.x:0,oldRY=r?r.y:0;
+  setSel(kids[0].id);
+  render();layoutAll();place();drawEdges();drawLinks();
+  if(r){view.x+=(oldRX-r.x)*view.s;view.y+=(oldRY-r.y)*view.s;applyView();}
+  paintSwatches();save();
+  toast("已删除「"+n.text+"」，保留了 "+kids.length+" 个子节点");
+}
+function delSelectedKeepChildren(){
+  if(selSet.length<=1){if(sel)delSingleKeepChildren(sel);else alert("先选一个节点");return;}
+  var targets=selSet.map(byId).filter(function(n){return n&&n.id!==rootId;});
+  if(!targets.length){toast("中心主题不能删除");return;}
+  targets.sort(function(a,b){return (b.depth||0)-(a.depth||0);});
+  pushUndo();
+  var targetIds={},keptIds={};
+  targets.forEach(function(t){targetIds[t.id]=1;});
+  targets.forEach(function(n){
+    var idx=nodes.indexOf(n);if(idx<0)return;
+    var kids=kidsOf(n.id);
+    var keepSide=(n.parent===rootId)?nodeSide(n):"";
+    var kidSet={};
+    kids.forEach(function(k){
+      kidSet[k.id]=1;
+      k.parent=n.parent;
+      k.side=keepSide;
+      if(!targetIds[k.id])keptIds[k.id]=1;
+    });
+    var nextNodes=[];
+    for(var i=0;i<nodes.length;i++){
+      if(i===idx){
+        for(var j=0;j<kids.length;j++)nextNodes.push(kids[j]);
+        continue;
+      }
+      var cur=nodes[i];
+      if(cur.id===n.id||kidSet[cur.id])continue;
+      nextNodes.push(cur);
+    }
+    nodes=nextNodes;
+  });
+  nodes.forEach(function(x){
+    if(x.links&&x.links.length){
+      x.links=x.links.filter(function(l){var tid=typeof l==="string"?l:l.to;return !targetIds[tid];});
+    }
+  });
+  if(selLink&&(targetIds[selLink.from]||targetIds[selLink.to]))selLink=null;
+  if(linkFrom&&targetIds[linkFrom])setLinkFrom(null);
+  recomputeDepth();
+  var r=byId(rootId),oldRX=r?r.x:0,oldRY=r?r.y:0;
+  var keptArr=Object.keys(keptIds);
+  if(keptArr.length)setSel(keptArr[0]);
+  else setSelMulti([],null);
+  render();layoutAll();place();drawEdges();drawLinks();
+  if(r){view.x+=(oldRX-r.x)*view.s;view.y+=(oldRY-r.y)*view.s;applyView();}
+  paintSwatches();save();
+  toast("已删除 "+targets.length+" 个节点"+(keptArr.length?"，保留了 "+keptArr.length+" 个子节点":""));
 }
 function ensureVisibleSel(){
   if(!selSet.length&&!sel)return;
@@ -2590,7 +2680,8 @@ function openCtxMenu(id,x,y){
     addBtn("批量切换待办","Alt+T",cycleTodo);
     addBtn("仅选中当前节点","",function(){setSel(id);});
     addSep();
-    addBtn("批量删除选中节点","Del",delSelected,"danger");
+    addBtn("仅删选中节点（保留子节点）","Shift+Del",delSelectedKeepChildren);
+    addBtn("批量删除选中节点及子节点","Del",delSelected,"danger");
     ctxMenu.style.display="block";
     var mw0=ctxMenu.offsetWidth||210,mh0=ctxMenu.offsetHeight||180;
     ctxMenu.style.left=Math.min(x,window.innerWidth-mw0-8)+"px";
@@ -2645,7 +2736,15 @@ function openCtxMenu(id,x,y){
   }else{
     addBtn("插入图片","Alt+I",function(){openImgModal(id);});
   }
-  if(n.parent!==null){addSep();addBtn("删除节点","Del",function(){del(id);},"danger");}
+  if(n.parent!==null){
+    addSep();
+    if(kids.length){
+      addBtn("仅删此节点（保留子节点）","Shift+Del",function(){delSingleKeepChildren(id);});
+      addBtn("删除节点及子节点","Del",function(){del(id);},"danger");
+    }else{
+      addBtn("删除节点","Del",function(){del(id);},"danger");
+    }
+  }
   ctxMenu.style.display="block";
   var mw=ctxMenu.offsetWidth||210,mh=ctxMenu.offsetHeight||220;
   ctxMenu.style.left=Math.min(x,window.innerWidth-mw-8)+"px";
@@ -3032,6 +3131,7 @@ document.addEventListener("keydown",function(e){
   if(e.key===" "){e.preventDefault();if(selSet.length>1)toggleMulti();else toggle(sel);}
   else if(e.key==="Tab"&&sel){e.preventDefault();addChild(sel,sel===rootId&&e.shiftKey?{side:"left"}:undefined);}
   else if(e.key==="Enter"&&sel){e.preventDefault();addSibling(sel);}
+  else if((e.key==="Delete"||e.key==="Backspace")&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();delSelectedKeepChildren();}
   else if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();delSelected();}
   else if(e.key==="F2"&&sel){e.preventDefault();startEdit(sel);}
   else if(selSet.length===1&&sel&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&((e.key.length===1&&e.key!==" ")||e.key==="Process"||e.isComposing||e.keyCode===229)){
@@ -3053,6 +3153,7 @@ $("sOpen").onclick=function(){$("fileIn").click();};
 $("bAdd").onclick=function(){if(sel)addChild(sel);else alert("先选一个节点（点它一下）");};
 $("bRename").onclick=function(){if(sel)startEdit(sel);else alert("先选一个节点");};
 $("bDel").onclick=function(){if(selSet.length>1)delSelected();else if(sel)del(sel);else alert("先选一个节点");};
+$("bDelOnly").onclick=function(){if(selSet.length>1)delSelectedKeepChildren();else if(sel)delSingleKeepChildren(sel);else alert("先选一个节点");};
 $("bNote").onclick=openNotes;
 $("bImg").onclick=function(){openImgModal();};
 $("bBoxSel").onclick=toggleBoxSel;
@@ -3060,6 +3161,7 @@ $("bExitBoxMode").onclick=exitBoxSel;
 $("mbToggle").onclick=toggleMulti;
 $("mbTodo").onclick=cycleTodo;
 $("mbDel").onclick=delSelected;
+$("mbDelOnly").onclick=delSelectedKeepChildren;
 $("mbClear").onclick=function(){setSelMulti([],null);};
 $("imDrop").onclick=function(){$("imgFileIn").click();};
 $("imUrlBtn").onclick=function(){
