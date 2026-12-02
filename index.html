@@ -352,7 +352,7 @@ code{background:#f4f6fb;border-radius:4px;padding:1px 5px;font-size:12px}
 </div>
 <div id="feedback"><div class="box">
   <h3>💬 意见与建议收集</h3>
-  <p class="sub">欢迎告诉我们您希望增加的功能、发现的问题或体验改进建议。记录保存在本机，可一键复制或导出发给我们。</p>
+  <p class="sub">欢迎告诉我们您希望增加的功能、发现的问题或体验改进建议。提交后会同步给站长；本机也保留一份，可复制或导出。</p>
   <div class="fb-types" id="fbTypes">
     <button type="button" class="act" data-type="功能建议">功能建议</button>
     <button type="button" data-type="问题反馈">问题反馈</button>
@@ -2219,7 +2219,18 @@ function baseName(){
 }
 
 /* ---------- 意见与建议收集（本地持久化 + 复制/导出） ---------- */
-var FB_KEY="duobao-mindmap-feedback-v1",fbType="功能建议";
+var FB_KEY="duobao-mindmap-feedback-v1",fbType="功能建议",fbOpenedAt=0;
+var FB_API="/api/feedback";
+function fbApiType(t){return t==="问题反馈"?"bug":(t==="体验优化"?"experience":"suggestion");}
+function sendFeedbackRemote(item){
+  try{
+    fetch(FB_API,{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",keepalive:true,
+      body:JSON.stringify({type:fbApiType(item.type),content:item.text,contact:item.contact||"",page:"mindmap",elapsedMs:Math.max(0,Date.now()-fbOpenedAt)})})
+      .then(function(r){return r.json().catch(function(){return {};});})
+      .then(function(d){if(d&&d.ok){item.synced=true;saveFeedbacks(loadFeedbacks().map(function(x){return x.id===item.id?item:x;}));}})
+      .catch(function(){});
+  }catch(_){}
+}
 function loadFeedbacks(){ try{var v=localStorage.getItem(FB_KEY);return v?JSON.parse(v):[];}catch(_){return [];} }
 function saveFeedbacks(arr){ try{localStorage.setItem(FB_KEY,JSON.stringify(arr));}catch(_){} }
 function renderFeedbacks(){
@@ -2270,6 +2281,7 @@ function renderFeedbacks(){
 }
 function openFeedback(){
   var el=document.getElementById("feedback");if(!el)return;
+  fbOpenedAt=Date.now();
   el.classList.add("on");renderFeedbacks();
   var ta=document.getElementById("fbText");if(ta)setTimeout(function(){ta.focus();},20);
 }
@@ -3358,12 +3370,14 @@ $("fbSubmit").onclick=function(){
   var txt=(ta&&ta.value||"").trim();
   if(!txt){alert("请填写您的意见或建议");if(ta)ta.focus();return;}
   var arr=loadFeedbacks();
-  arr.push({id:Date.now()+"_"+Math.random().toString(36).slice(2,6),type:fbType,text:txt,contact:(ct&&ct.value||"").trim(),ts:Date.now()});
+  var item={id:Date.now()+"_"+Math.random().toString(36).slice(2,6),type:fbType,text:txt,contact:(ct&&ct.value||"").trim(),ts:Date.now()};
+  arr.push(item);
   saveFeedbacks(arr);
+  sendFeedbackRemote(item);
   if(ta)ta.value="";
   if(ct)ct.value="";
   renderFeedbacks();
-  toast("感谢您的建议！已保存在本机，可一键复制或导出");
+  toast("感谢您的建议！已提交并保存在本机");
 };
 $("bHelp").onclick=function(){$("help").classList.add("on");};
 $("bHelpClose").onclick=function(){$("help").classList.remove("on");};
